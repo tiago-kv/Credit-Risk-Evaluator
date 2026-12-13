@@ -448,6 +448,38 @@ def main() -> None:
             m5.metric("F1-Score", f"{t_m.get('f1_score', 0):.4f}")
             m6.metric("Recall", f"{t_m.get('recall', 0):.4f}")
 
+        if metrics and "test_metrics_cost_optimal" in metrics:
+            st.markdown("##### Otimização de Limiar por Custo Financeiro (FN = 5x FP):")
+            c_m = metrics["test_metrics_cost_optimal"]
+            f_m = metrics.get("test_metrics_optimal_threshold", {})
+            df_thr = pd.DataFrame([
+                {
+                    "Política de Corte": "Padrão (0,50)",
+                    "Limiar": t_m.get("threshold", 0.50),
+                    "Recall (Default)": f"{t_m.get('recall', 0)*100:.1f}%",
+                    "Precision": f"{t_m.get('precision', 0)*100:.1f}%",
+                    "Acurácia": f"{t_m.get('accuracy', 0)*100:.1f}%",
+                    "Custo Médio (5:1)": t_m.get("avg_cost_5to1_at_threshold", "-"),
+                },
+                {
+                    "Política de Corte": "Ótimo F1 (OOF Treino)",
+                    "Limiar": f_m.get("threshold", 0.36),
+                    "Recall (Default)": f"{f_m.get('recall', 0)*100:.1f}%",
+                    "Precision": f"{f_m.get('precision', 0)*100:.1f}%",
+                    "Acurácia": f"{f_m.get('accuracy', 0)*100:.1f}%",
+                    "Custo Médio (5:1)": "-",
+                },
+                {
+                    "Política de Corte": "Ótimo Custo Financeiro (5:1)",
+                    "Limiar": c_m.get("threshold", 0.16),
+                    "Recall (Default)": f"{c_m.get('recall', 0)*100:.1f}%",
+                    "Precision": f"{c_m.get('precision', 0)*100:.1f}%",
+                    "Acurácia": f"{c_m.get('accuracy', 0)*100:.1f}%",
+                    "Custo Médio (5:1)": c_m.get("avg_cost_5to1_at_threshold", "-"),
+                },
+            ])
+            st.dataframe(df_thr, use_container_width=True, hide_index=True)
+
         st.info(
             "💡 **Por que o KS Statistic (Kolmogorov-Smirnov)?**\n\n"
             "Em modelagem de risco bancário (padrão Basileia II/III), a métrica KS avalia a capacidade máxima do modelo de separar "

@@ -103,6 +103,77 @@ def find_optimal_f1_threshold(y_true: np.ndarray, y_prob: np.ndarray) -> float:
     return round(best_t, 4)
 
 
+def compute_expected_cost(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    threshold: float,
+    cost_fn: float = 5.0,
+    cost_fp: float = 1.0,
+) -> float:
+    """Compute average financial misclassification cost per applicant (FN=5x FP by default)."""
+    y_pred = (y_prob >= threshold).astype(int)
+    fn = int(np.sum((y_true == 1) & (y_pred == 0)))
+    fp = int(np.sum((y_true == 0) & (y_pred == 1)))
+    return float((fn * cost_fn + fp * cost_fp) / max(len(y_true), 1))
+
+
+def find_cost_optimal_threshold(
+    y_true: np.ndarray,
+    y_prob: np.ndarray,
+    cost_fn: float = 5.0,
+    cost_fp: float = 1.0,
+) -> float:
+    """Find threshold minimizing expected credit loss (default: FN costs 5x FP)."""
+    best_t, best_cost = 0.5, float("inf")
+    for t in np.linspace(0.05, 0.85, 81):
+        cost = compute_expected_cost(y_true, y_prob, float(t), cost_fn=cost_fn, cost_fp=cost_fp)
+        if cost < best_cost:
+            best_cost = cost
+            best_t = float(t)
+    return round(best_t, 4)
+
+
+def benchmark_missing_strategies(
+    X_train: pd.DataFrame,
+    y_train: np.ndarray,
+    xgb_estimator: XGBClassifier,
+    n_splits: int = 5,
+) -> List[Dict[str, Any]]:
+    """Compare Median+Indicator vs Native NaN handling for XGBoost on 5-fold CV."""
+    skf = StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=42)
+    configs = [
+        ("Mediana + Indicador de Nulo", True),
+        ("NaN Nativo (XGBoost)", False),
+    ]
+    results: List[Dict[str, Any]] = []
+    for label, impute_flag in configs:
+        aucs, prs, recalls, briers = [], [], [], []
+        for train_idx, val_idx in skf.split(X_train, y_train):
+            pipe = Pipeline(
+                steps=[
+                    ("preprocessor", create_preprocessor(impute_numeric=impute_flag)),
+                    ("classifier", clone(xgb_estimator)),
+                ]
+            )
+            pipe.fit(X_train.iloc[train_idx], y_train[train_idx])
+            probs = pipe.predict_proba(X_train.iloc[val_idx])[:, 1]
+            m = evaluate_predictions(y_train[val_idx], probs)
+            aucs.append(m["roc_auc"])
+            prs.append(m["pr_auc"])
+            recalls.append(m["recall"])
+            briers.append(m["brier_score"])
+        results.append(
+            {
+                "strategy": label,
+                "roc_auc": round(float(np.mean(aucs)), 4),
+                "pr_auc": round(float(np.mean(prs)), 4),
+                "recall_at_050": round(float(np.mean(recalls)), 4),
+                "brier_score": round(float(np.mean(briers)), 4),
+            }
+        )
+    return results
+
+
 def get_candidate_models(scale_pos_weight: float = 3.0) -> Dict[str, Any]:
     """Define candidate models for credit risk scoring."""
     return {
@@ -313,7 +384,7 @@ def train_pipeline(
     logger.info("Fitting Isotonic-Calibrated Champion XGBoost...")
     calibrated_xgb.fit(X_train_proc, y_train.values)
 
-    # Optimal F1 threshold learned on out-of-fold training predictions (never touching X_test)
+    # Optimal F1 and Financial-Cost (FN=5x FP) thresholds learned on OOF training predictions
     oof_probs = cross_val_predict(
         clone(models["XGBoost (Optuna Tuned)"]),
         X_train_proc,
@@ -322,17 +393,30 @@ def train_pipeline(
         method="predict_proba",
     )[:, 1]
     opt_threshold = find_optimal_f1_threshold(y_train.values, oof_probs)
+    cost_threshold = find_cost_optimal_threshold(y_train.values, oof_probs, cost_fn=5.0, cost_fp=1.0)
+
+    missingness_benchmark = benchmark_missing_strategies(
+        X_train, y_train.values, models["XGBoost (Optuna Tuned)"]
+    )
 
     xgb_test_probs = calibrated_xgb.predict_proba(X_test_proc)[:, 1]
     xgb_test_metrics = evaluate_predictions(y_test.values, xgb_test_probs, threshold=0.50)
     xgb_test_opt_metrics = evaluate_predictions(y_test.values, xgb_test_probs, threshold=opt_threshold)
+    xgb_test_cost_metrics = evaluate_predictions(y_test.values, xgb_test_probs, threshold=cost_threshold)
+    xgb_test_cost_metrics["avg_cost_5to1_at_threshold"] = round(
+        compute_expected_cost(y_test.values, xgb_test_probs, cost_threshold, 5.0, 1.0), 4
+    )
+    xgb_test_metrics["avg_cost_5to1_at_threshold"] = round(
+        compute_expected_cost(y_test.values, xgb_test_probs, 0.50, 5.0, 1.0), 4
+    )
 
     print("\n" + "=" * 80)
     print("CHAMPION MODEL (CALIBRATED XGBOOST) EVALUATION ON UNSEEN TEST SET")
     print("=" * 80)
     for k, v in xgb_test_metrics.items():
-        print(f"  {k:18s}: {v}")
-    print(f"  optimal_threshold : {opt_threshold} (F1={xgb_test_opt_metrics['f1_score']})")
+        print(f"  {k:26s}: {v}")
+    print(f"  optimal_f1_threshold      : {opt_threshold} (F1={xgb_test_opt_metrics['f1_score']}, Recall={xgb_test_opt_metrics['recall']})")
+    print(f"  cost_optimal_threshold    : {cost_threshold} (Recall={xgb_test_cost_metrics['recall']}, Cost={xgb_test_cost_metrics['avg_cost_5to1_at_threshold']})")
     print("=" * 80 + "\n")
 
     # 6. Persist artifacts
@@ -343,8 +427,10 @@ def train_pipeline(
         "champion_model": "XGBoost (Optuna Tuned + Isotonic Calibrated)",
         "test_metrics": xgb_test_metrics,
         "test_metrics_optimal_threshold": xgb_test_opt_metrics,
+        "test_metrics_cost_optimal": xgb_test_cost_metrics,
         "baseline_test_metrics": baseline_test_metrics,
         "cv_benchmark": benchmark_df.to_dict(orient="records"),
+        "missingness_benchmark": missingness_benchmark,
         "feature_count": len(feature_names),
         "feature_names": feature_names,
     }

@@ -37,6 +37,9 @@ FEATURE_TRANSLATIONS: Dict[str, str] = {
     "loan_intent_PERSONAL": "Finalidade: Despesas Pessoais",
     "loan_intent_VENTURE": "Finalidade: Empreendimento/Negócios",
     "cb_person_default_on_file_Y": "Histórico de Inadimplência Registrado",
+    "missingindicator_person_emp_length": "Tempo de Emprego Não Informado",
+    "missingindicator_loan_int_rate": "Taxa de Juros Não Informada",
+    "missingindicator_debt_burden_index": "Carga Financeira Sem Taxa Informada",
 }
 
 

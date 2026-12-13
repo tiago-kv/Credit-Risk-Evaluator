@@ -26,7 +26,12 @@ from src.data_processing import (
     prepare_data,
 )
 from src.predict import RiskEvaluator, get_risk_tier
-from src.train import calculate_ks_statistic, evaluate_predictions
+from src.train import (
+    calculate_ks_statistic,
+    compute_expected_cost,
+    evaluate_predictions,
+    find_cost_optimal_threshold,
+)
 
 
 @pytest.fixture(scope="session")
@@ -175,6 +180,16 @@ def test_preprocessor_pipeline(synthetic_csv_path: Path) -> None:
     assert X_train_proc.shape[1] == X_test_proc.shape[1]
     assert not np.isnan(X_train_proc).any()
     assert not np.isnan(X_test_proc).any()
+    feat_names = get_feature_names(preprocessor)
+    assert any(name.startswith("missingindicator_") for name in feat_names)
+
+
+def test_cost_optimal_threshold() -> None:
+    y_true = np.array([0, 0, 0, 0, 1, 1])
+    y_prob = np.array([0.05, 0.10, 0.25, 0.40, 0.22, 0.80])
+    thr = find_cost_optimal_threshold(y_true, y_prob, cost_fn=5.0, cost_fp=1.0)
+    assert thr < 0.50
+    assert compute_expected_cost(y_true, y_prob, thr) <= compute_expected_cost(y_true, y_prob, 0.50)
 
 
 def test_metrics_and_ks_statistic() -> None:

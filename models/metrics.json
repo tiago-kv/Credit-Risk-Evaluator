@@ -3,124 +3,163 @@
   "test_metrics": {
     "roc_auc": 0.8872,
     "pr_auc": 0.7992,
-    "ks_statistic": 0.6334,
-    "brier_score": 0.1024,
-    "f1_score": 0.7152,
-    "precision": 0.8078,
-    "recall": 0.6417,
-    "accuracy": 0.8683,
+    "ks_statistic": 0.6368,
+    "brier_score": 0.1025,
+    "f1_score": 0.7141,
+    "precision": 0.8029,
+    "recall": 0.6429,
+    "accuracy": 0.8673,
     "threshold": 0.5,
     "confusion_matrix": [
       [
-        2109,
-        118
+        2105,
+        122
       ],
       [
-        277,
-        496
+        276,
+        497
       ]
-    ]
+    ],
+    "avg_cost_5to1_at_threshold": 0.5007
   },
   "test_metrics_optimal_threshold": {
     "roc_auc": 0.8872,
     "pr_auc": 0.7992,
-    "ks_statistic": 0.6334,
-    "brier_score": 0.1024,
-    "f1_score": 0.723,
-    "precision": 0.7376,
-    "recall": 0.7089,
-    "accuracy": 0.86,
+    "ks_statistic": 0.6368,
+    "brier_score": 0.1025,
+    "f1_score": 0.7268,
+    "precision": 0.7345,
+    "recall": 0.7193,
+    "accuracy": 0.8607,
     "threshold": 0.36,
     "confusion_matrix": [
       [
-        2032,
-        195
+        2026,
+        201
       ],
       [
-        225,
-        548
+        217,
+        556
       ]
     ]
   },
+  "test_metrics_cost_optimal": {
+    "roc_auc": 0.8872,
+    "pr_auc": 0.7992,
+    "ks_statistic": 0.6368,
+    "brier_score": 0.1025,
+    "f1_score": 0.6667,
+    "precision": 0.5568,
+    "recall": 0.8305,
+    "accuracy": 0.786,
+    "threshold": 0.16,
+    "confusion_matrix": [
+      [
+        1716,
+        511
+      ],
+      [
+        131,
+        642
+      ]
+    ],
+    "avg_cost_5to1_at_threshold": 0.3887
+  },
   "baseline_test_metrics": {
-    "roc_auc": 0.8903,
-    "pr_auc": 0.8003,
-    "ks_statistic": 0.6435,
+    "roc_auc": 0.89,
+    "pr_auc": 0.8001,
+    "ks_statistic": 0.6423,
     "brier_score": 0.1013,
-    "f1_score": 0.7155,
-    "precision": 0.8045,
-    "recall": 0.6442,
-    "accuracy": 0.868,
+    "f1_score": 0.7141,
+    "precision": 0.8029,
+    "recall": 0.6429,
+    "accuracy": 0.8673,
     "threshold": 0.5,
     "confusion_matrix": [
       [
-        2106,
-        121
+        2105,
+        122
       ],
       [
-        275,
-        498
+        276,
+        497
       ]
     ]
   },
   "cv_benchmark": [
     {
       "Model": "Logistic Regression (Baseline)",
-      "ROC-AUC (Mean)": 0.9095,
-      "ROC-AUC (Std)": 0.0066,
-      "PR-AUC": 0.8146,
-      "KS Statistic": 0.6721,
-      "Brier Score": 0.0953,
-      "F1-Score": 0.7237,
-      "Precision": 0.808,
-      "Recall": 0.6563
+      "ROC-AUC (Mean)": 0.9094,
+      "ROC-AUC (Std)": 0.0064,
+      "PR-AUC": 0.8147,
+      "KS Statistic": 0.6718,
+      "Brier Score": 0.0954,
+      "F1-Score": 0.7245,
+      "Precision": 0.8096,
+      "Recall": 0.6567
     },
     {
       "Model": "XGBoost (Optuna Tuned)",
-      "ROC-AUC (Mean)": 0.9082,
-      "ROC-AUC (Std)": 0.0068,
-      "PR-AUC": 0.8194,
-      "KS Statistic": 0.6661,
-      "Brier Score": 0.0955,
-      "F1-Score": 0.729,
+      "ROC-AUC (Mean)": 0.9084,
+      "ROC-AUC (Std)": 0.007,
+      "PR-AUC": 0.8197,
+      "KS Statistic": 0.6665,
+      "Brier Score": 0.0953,
+      "F1-Score": 0.7291,
       "Precision": 0.8135,
       "Recall": 0.6615
     },
     {
       "Model": "XGBoost",
-      "ROC-AUC (Mean)": 0.9028,
-      "ROC-AUC (Std)": 0.0067,
-      "PR-AUC": 0.8096,
-      "KS Statistic": 0.6603,
-      "Brier Score": 0.0976,
-      "F1-Score": 0.7229,
-      "Precision": 0.8037,
-      "Recall": 0.6579
+      "ROC-AUC (Mean)": 0.9029,
+      "ROC-AUC (Std)": 0.0065,
+      "PR-AUC": 0.81,
+      "KS Statistic": 0.6598,
+      "Brier Score": 0.0975,
+      "F1-Score": 0.7252,
+      "Precision": 0.8061,
+      "Recall": 0.6599
     },
     {
       "Model": "Random Forest",
-      "ROC-AUC (Mean)": 0.9014,
-      "ROC-AUC (Std)": 0.0074,
-      "PR-AUC": 0.8092,
-      "KS Statistic": 0.6557,
-      "Brier Score": 0.0977,
-      "F1-Score": 0.7271,
-      "Precision": 0.816,
-      "Recall": 0.6567
+      "ROC-AUC (Mean)": 0.9026,
+      "ROC-AUC (Std)": 0.0073,
+      "PR-AUC": 0.8088,
+      "KS Statistic": 0.656,
+      "Brier Score": 0.0974,
+      "F1-Score": 0.7256,
+      "Precision": 0.8142,
+      "Recall": 0.6554
     },
     {
       "Model": "LightGBM",
-      "ROC-AUC (Mean)": 0.9005,
-      "ROC-AUC (Std)": 0.0068,
-      "PR-AUC": 0.8067,
-      "KS Statistic": 0.657,
-      "Brier Score": 0.0984,
-      "F1-Score": 0.7239,
-      "Precision": 0.8064,
-      "Recall": 0.6576
+      "ROC-AUC (Mean)": 0.9002,
+      "ROC-AUC (Std)": 0.0076,
+      "PR-AUC": 0.8065,
+      "KS Statistic": 0.6547,
+      "Brier Score": 0.0982,
+      "F1-Score": 0.7261,
+      "Precision": 0.8088,
+      "Recall": 0.6596
     }
   ],
-  "feature_count": 18,
+  "missingness_benchmark": [
+    {
+      "strategy": "Mediana + Indicador de Nulo",
+      "roc_auc": 0.9084,
+      "pr_auc": 0.8197,
+      "recall_at_050": 0.6615,
+      "brier_score": 0.0953
+    },
+    {
+      "strategy": "NaN Nativo (XGBoost)",
+      "roc_auc": 0.9084,
+      "pr_auc": 0.8197,
+      "recall_at_050": 0.6576,
+      "brier_score": 0.0952
+    }
+  ],
+  "feature_count": 21,
   "feature_names": [
     "person_age",
     "person_income",
@@ -131,6 +170,9 @@
     "cb_person_cred_hist_length",
     "cred_hist_to_age_ratio",
     "debt_burden_index",
+    "missingindicator_person_emp_length",
+    "missingindicator_loan_int_rate",
+    "missingindicator_debt_burden_index",
     "person_home_ownership_OTHER",
     "person_home_ownership_OWN",
     "person_home_ownership_RENT",

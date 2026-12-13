@@ -103,14 +103,23 @@ def engineer_features(df: pd.DataFrame) -> pd.DataFrame:
     return df_feat
 
 
-def create_preprocessor() -> ColumnTransformer:
-    """Create Scikit-Learn ColumnTransformer pipeline."""
-    numerical_pipeline = Pipeline(
-        steps=[
-            ("imputer", SimpleImputer(strategy="median")),
+def create_preprocessor(impute_numeric: bool = True) -> ColumnTransformer:
+    """Create Scikit-Learn ColumnTransformer pipeline.
+
+    When ``impute_numeric=True``, uses ``SimpleImputer(strategy='median', add_indicator=True)``
+    so linear and tree models receive both imputed medians and explicit missingness flags.
+    When ``impute_numeric=False``, preserves native ``NaN`` for tree models (XGBoost/LightGBM)
+    while still scaling non-missing values with ``RobustScaler``.
+    """
+    num_steps = (
+        [
+            ("imputer", SimpleImputer(strategy="median", add_indicator=True)),
             ("scaler", RobustScaler()),
         ]
+        if impute_numeric
+        else [("scaler", RobustScaler())]
     )
+    numerical_pipeline = Pipeline(steps=num_steps)
 
     categorical_pipeline = Pipeline(
         steps=[
@@ -133,7 +142,10 @@ def get_feature_names(preprocessor: ColumnTransformer) -> List[str]:
     output_features: List[str] = []
     for name, pipe, cols in preprocessor.transformers_:
         if name == "num":
-            output_features.extend(cols)
+            if "imputer" in pipe.named_steps:
+                output_features.extend(pipe.named_steps["imputer"].get_feature_names_out(cols).tolist())
+            else:
+                output_features.extend(cols)
         elif name == "cat":
             encoder = pipe.named_steps["onehot"]
             output_features.extend(encoder.get_feature_names_out(cols).tolist())
