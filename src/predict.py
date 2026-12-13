@@ -1,34 +1,28 @@
-"""Production inference and explainability module for Credit Risk Evaluator.
+"""Production inference and explainability module for Credit Risk Evaluator."""
 
-This module provides the RiskEvaluator class to load persisted pipeline artifacts,
-validate inference requests, generate default probabilities, assign risk ratings (A-D),
-and compute SHAP local explanations with human-readable business descriptions.
-"""
+from __future__ import annotations
 
 import json
 import logging
-import os
-import sys
-from typing import Any, Dict, List, Optional, Tuple, Union
-
-# Ensure root package importability
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Union
 
 import joblib
 import numpy as np
 import pandas as pd
 import shap
 
-from src.data_processing import engineer_features
+from src.data_processing import MODELS_DIR, PROJECT_ROOT, engineer_features
 
 logger = logging.getLogger(__name__)
 
-# Human-friendly translations for banking stakeholders
+BASE_DIR = str(PROJECT_ROOT)
+
 FEATURE_TRANSLATIONS: Dict[str, str] = {
     "person_age": "Idade do Proponente (anos)",
-    "person_income": "Renda Anual (R$)",
+    "person_income": "Renda Anual (US$)",
     "person_emp_length": "Tempo de Emprego (anos)",
-    "loan_amnt": "Valor do Empréstimo Solicitado (R$)",
+    "loan_amnt": "Valor do Empréstimo Solicitado (US$)",
     "loan_int_rate": "Taxa de Juros Anual (%)",
     "loan_percent_income": "Comprometimento da Renda (Loan/Income)",
     "cb_person_cred_hist_length": "Tempo de Histórico de Crédito (anos)",
@@ -47,25 +41,12 @@ FEATURE_TRANSLATIONS: Dict[str, str] = {
 
 
 def get_risk_tier(probability: float) -> Dict[str, str]:
-    """Map default probability to credit risk grade and business recommendation.
-
-    Threshold tiers based on Basel credit scoring benchmarks:
-    - Tier A: p < 0.10 (Prime, auto-approved)
-    - Tier B: 0.10 <= p < 0.25 (Standard, approved with standard monitoring)
-    - Tier C: 0.25 <= p < 0.50 (Subprime / Cautionary, requires collateral or guarantor)
-    - Tier D: p >= 0.50 (High Risk / Critical, rejection recommended)
-
-    Args:
-        probability: Model estimated default probability in range [0, 1].
-
-    Returns:
-        Dict[str, str]: Rating letter, description, color, and credit action.
-    """
+    """Map calibrated default probability to credit risk grade and action."""
     if probability < 0.10:
         return {
             "grade": "A",
             "tier_name": "Baixo Risco (Prime)",
-            "color": "#10B981",  # Emerald Green
+            "color": "#10B981",
             "badge_color": "green",
             "recommendation": "Aprovação Automática com taxas de juros competitivas.",
             "loss_provision": "Provisão mínima (PCLD ~1.5%)",
@@ -74,7 +55,7 @@ def get_risk_tier(probability: float) -> Dict[str, str]:
         return {
             "grade": "B",
             "tier_name": "Risco Moderado (Regular)",
-            "color": "#3B82F6",  # Blue
+            "color": "#3B82F6",
             "badge_color": "blue",
             "recommendation": "Aprovação Padrão sujeita à comprovação de renda.",
             "loss_provision": "Provisão moderada (PCLD ~5.0%)",
@@ -83,7 +64,7 @@ def get_risk_tier(probability: float) -> Dict[str, str]:
         return {
             "grade": "C",
             "tier_name": "Alto Risco (Atenção)",
-            "color": "#F59E0B",  # Amber/Yellow
+            "color": "#F59E0B",
             "badge_color": "orange",
             "recommendation": "Encaminhar para Comitê de Crédito / Exigir garantias reais.",
             "loss_provision": "Provisão elevada (PCLD ~20.0%)",
@@ -92,122 +73,124 @@ def get_risk_tier(probability: float) -> Dict[str, str]:
         return {
             "grade": "D",
             "tier_name": "Risco Crítico (Subprime)",
-            "color": "#EF4444",  # Crimson Red
+            "color": "#EF4444",
             "badge_color": "red",
             "recommendation": "Recusa Recomendada. Alta probabilidade de default.",
             "loss_provision": "Provisão integral (PCLD > 50.0%)",
         }
 
 
-# Garante o caminho absoluto para a raiz do repositório no Streamlit Cloud
-BASE_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-
-
 class RiskEvaluator:
-    """Production credit risk evaluator wrapping preprocessor, model, and SHAP explainer."""
+    """Credit risk evaluator wrapping preprocessor, calibrated model, and SHAP explainer."""
 
     def __init__(
         self,
-        model_path: Optional[str] = None,
-        preprocessor_path: Optional[str] = None,
-        feature_names_path: Optional[str] = None,
+        model_path: Optional[Union[str, Path]] = None,
+        preprocessor_path: Optional[Union[str, Path]] = None,
+        feature_names_path: Optional[Union[str, Path]] = None,
     ) -> None:
-        """Initialize the evaluator and load artifacts."""
-        self.model_path = model_path or os.path.join(BASE_DIR, "models", "best_model.joblib")
-        self.preprocessor_path = preprocessor_path or os.path.join(BASE_DIR, "models", "preprocessor.joblib")
-        self.feature_names_path = feature_names_path or os.path.join(BASE_DIR, "models", "feature_names.json")
+        self.model_path = Path(model_path) if model_path else MODELS_DIR / "best_model.joblib"
+        self.preprocessor_path = (
+            Path(preprocessor_path) if preprocessor_path else MODELS_DIR / "preprocessor.joblib"
+        )
+        self.feature_names_path = (
+            Path(feature_names_path) if feature_names_path else MODELS_DIR / "feature_names.json"
+        )
 
-        self.model = None
-        self.preprocessor = None
+        self.model: Any = None
+        self.preprocessor: Any = None
         self.feature_names: List[str] = []
         self.explainer: Optional[Any] = None
 
         self._load_artifacts()
 
+    def _resolve_shap_estimator(self) -> Any:
+        """Unwrap CalibratedClassifierCV to obtain the underlying tree estimator for SHAP."""
+        if hasattr(self.model, "calibrated_classifiers_") and self.model.calibrated_classifiers_:
+            return self.model.calibrated_classifiers_[0].estimator
+        return self.model
+
     def _load_artifacts(self) -> None:
         """Load model, preprocessor, and initialize SHAP explainer."""
         try:
-            logger.info("Loading evaluator artifacts from models/ directory.")
+            logger.info("Loading evaluator artifacts from %s", self.model_path.parent)
             self.model = joblib.load(self.model_path)
             self.preprocessor = joblib.load(self.preprocessor_path)
 
-            if os.path.exists(self.feature_names_path):
+            if self.feature_names_path.exists():
                 with open(self.feature_names_path, "r", encoding="utf-8") as f:
                     self.feature_names = json.load(f)
 
-            # Initialize SHAP explainer according to model family
-            model_type = type(self.model).__name__
+            base_estimator = self._resolve_shap_estimator()
+            model_type = type(base_estimator).__name__
             logger.info("Initializing SHAP explainer for %s", model_type)
 
-            if "XGB" in model_type or "LGBM" in model_type or "Forest" in model_type:
-                self.explainer = shap.TreeExplainer(self.model)
+            if any(tag in model_type for tag in ("XGB", "LGBM", "Forest")):
+                self.explainer = shap.TreeExplainer(base_estimator)
             else:
-                # Fallback to Explainer for Linear/Logistic
-                self.explainer = shap.Explainer(self.model)
+                self.explainer = shap.Explainer(base_estimator)
 
-            logger.info("Evaluator ready for online inference.")
+            logger.info("Evaluator ready for online and batch inference.")
         except Exception as exc:
             logger.error("Failed to load artifacts: %s", str(exc))
             raise RuntimeError(f"Could not load credit evaluator artifacts: {exc}") from exc
 
-    def predict(self, input_data: Union[pd.DataFrame, Dict[str, Any]]) -> Dict[str, Any]:
-        """Evaluate single or batch applicant data and return risk intelligence.
-
-        Args:
-            input_data: Applicant data dictionary or dataframe with raw features.
-
-        Returns:
-            Dict containing probability, rating tier, SHAP contributions, and business insights.
-        """
-        if isinstance(input_data, dict):
-            df_input = pd.DataFrame([input_data])
-        else:
-            df_input = input_data.copy()
-
-        # 1. Feature Engineering
-        df_feat = engineer_features(df_input)
-
-        # 2. Pipeline Preprocessing
-        X_proc = self.preprocessor.transform(df_feat)
-
-        # 3. Model Inference (default probability)
-        try:
-            prob = float(self.model.predict_proba(X_proc)[0, 1])
-        except Exception:
-            prob = float(self.model.predict(X_proc)[0])
-
-        prob = float(np.clip(prob, 0.0001, 0.9999))
-        tier_info = get_risk_tier(prob)
-
-        # 4. SHAP Feature Attribution
-        shap_details = self._explain_instance(X_proc[0])
-
+    def _format_single_result(
+        self,
+        prob: float,
+        processed_vector: np.ndarray,
+        raw_row: Dict[str, Any],
+    ) -> Dict[str, Any]:
+        prob_clipped = float(np.clip(prob, 0.0001, 0.9999))
+        tier_info = get_risk_tier(prob_clipped)
+        shap_details = self._explain_instance(processed_vector)
         return {
-            "default_probability": round(prob, 4),
-            "default_percentage": round(prob * 100, 2),
+            "default_probability": round(prob_clipped, 4),
+            "default_percentage": round(prob_clipped * 100, 2),
             "risk_grade": tier_info["grade"],
             "tier_name": tier_info["tier_name"],
             "tier_color": tier_info["color"],
             "recommendation": tier_info["recommendation"],
             "loss_provision": tier_info["loss_provision"],
             "shap_explanation": shap_details,
-            "raw_features": df_feat.iloc[0].to_dict(),
+            "raw_features": raw_row,
         }
 
+    def predict_batch(self, input_data: Union[pd.DataFrame, List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+        """Evaluate a batch of applicants and return one risk dictionary per row."""
+        df_input = pd.DataFrame(input_data) if isinstance(input_data, list) else input_data.copy()
+        if df_input.empty:
+            return []
+
+        df_feat = engineer_features(df_input)
+        X_proc = self.preprocessor.transform(df_feat)
+
+        try:
+            probs = self.model.predict_proba(X_proc)[:, 1]
+        except Exception:
+            probs = self.model.predict(X_proc)
+
+        return [
+            self._format_single_result(float(probs[i]), X_proc[i], df_feat.iloc[i].to_dict())
+            for i in range(len(df_feat))
+        ]
+
+    def predict(
+        self, input_data: Union[pd.DataFrame, Dict[str, Any]]
+    ) -> Union[Dict[str, Any], List[Dict[str, Any]]]:
+        """Evaluate a single applicant (returns dict) or multi-row DataFrame (returns list of dicts)."""
+        if isinstance(input_data, dict):
+            return self.predict_batch([input_data])[0]
+        if len(input_data) == 1:
+            return self.predict_batch(input_data)[0]
+        return self.predict_batch(input_data)
+
     def _explain_instance(self, processed_vector: np.ndarray) -> Dict[str, Any]:
-        """Compute SHAP attribution for a single preprocessed observation vector.
-
-        Args:
-            processed_vector: 1D numpy array of transformed features.
-
-        Returns:
-            Dict containing base value, feature contributions, and top drivers.
-        """
+        """Compute SHAP attribution for a single preprocessed observation vector."""
         try:
             vec_2d = processed_vector.reshape(1, -1)
             raw_shap = self.explainer(vec_2d)
 
-            # Handle binary classification 3D or 2D array output
             if len(raw_shap.values.shape) == 3:
                 vals = raw_shap.values[0, :, 1]
                 base_val = float(raw_shap.base_values[0, 1])
@@ -220,18 +203,17 @@ class RiskEvaluator:
             impacts = []
             for feat, val, feat_val in zip(features, vals, processed_vector):
                 label_pt = FEATURE_TRANSLATIONS.get(feat, feat)
-                impacts.append({
-                    "feature": feat,
-                    "label": label_pt,
-                    "shap_value": round(float(val), 4),
-                    "feature_value": round(float(feat_val), 3),
-                    "impact_direction": "Aumenta Risco" if val > 0 else "Reduz Risco",
-                })
+                impacts.append(
+                    {
+                        "feature": feat,
+                        "label": label_pt,
+                        "shap_value": round(float(val), 4),
+                        "feature_value": round(float(feat_val), 3),
+                        "impact_direction": "Aumenta Risco" if val > 0 else "Reduz Risco",
+                    }
+                )
 
-            # Sort by absolute SHAP impact
             impacts_sorted = sorted(impacts, key=lambda x: abs(x["shap_value"]), reverse=True)
-
-            # Separate into top risk drivers and top protective factors
             risk_drivers = [item for item in impacts_sorted if item["shap_value"] > 0][:5]
             risk_mitigators = [item for item in impacts_sorted if item["shap_value"] < 0][:5]
 
@@ -270,10 +252,4 @@ if __name__ == "__main__":
     print("Default Probability:", f"{result['default_percentage']}%")
     print("Rating Grade:", result["risk_grade"], "-", result["tier_name"])
     print("Recommendation:", result["recommendation"])
-    print("\nTop Risk Drivers:")
-    for d in result["shap_explanation"]["top_risk_drivers"]:
-        print(f"  + {d['label']}: SHAP = {d['shap_value']}")
-    print("\nTop Mitigators:")
-    for m in result["shap_explanation"]["top_risk_mitigators"]:
-        print(f"  - {m['label']}: SHAP = {m['shap_value']}")
     print("=" * 60)

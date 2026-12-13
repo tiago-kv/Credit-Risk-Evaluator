@@ -5,12 +5,13 @@ Powered by XGBoost, SHAP, Scikit-Learn, and Streamlit.
 """
 
 import json
-import os
 import sys
+from pathlib import Path
 from typing import Any, Dict
 
-# Ensure project root is accessible
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 
 import numpy as np
 import pandas as pd
@@ -18,6 +19,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
+from src.data_processing import MODELS_DIR
 from src.predict import RiskEvaluator
 
 # Page configuration
@@ -86,8 +88,8 @@ def get_risk_evaluator() -> RiskEvaluator:
 @st.cache_data(show_spinner=False)
 def load_model_metrics() -> Dict[str, Any]:
     """Load benchmark and test metrics JSON."""
-    metrics_path = "models/metrics.json"
-    if os.path.exists(metrics_path):
+    metrics_path = Path(MODELS_DIR) / "metrics.json"
+    if metrics_path.exists():
         with open(metrics_path, "r", encoding="utf-8") as f:
             return json.load(f)
     return {}
@@ -184,8 +186,7 @@ def main() -> None:
     metrics = load_model_metrics()
 
     # Sidebar: Proponent Configuration & Presets
-    st.sidebar.image("https://img.icons8.com/color/96/000000/bank-cards.png", width=64)
-    st.sidebar.title("Simulador de Crédito")
+    st.sidebar.title("💳 Simulador de Crédito")
     st.sidebar.caption("Motor de Decisão & Rating de Risco | XGBoost + SHAP")
 
     # Quick Presets for Demo
@@ -228,7 +229,7 @@ def main() -> None:
                 index=["RENT", "OWN", "MORTGAGE", "OTHER"].index(d_home),
             )
         with col_s2:
-            income = st.number_input("Renda Anual (R$)", min_value=5000, max_value=1000000, value=d_income, step=5000)
+            income = st.number_input("Renda Anual (US$)", min_value=5000, max_value=1000000, value=d_income, step=5000)
             emp_length = st.number_input("Tempo de Emprego (anos)", min_value=0.0, max_value=50.0, value=float(d_emp), step=0.5)
 
         st.subheader("2. Dados da Operação")
@@ -239,7 +240,7 @@ def main() -> None:
                 ["EDUCATION", "MEDICAL", "VENTURE", "PERSONAL", "DEBTCONSOLIDATION", "HOMEIMPROVEMENT"],
                 index=["EDUCATION", "MEDICAL", "VENTURE", "PERSONAL", "DEBTCONSOLIDATION", "HOMEIMPROVEMENT"].index(d_intent),
             )
-            loan_amnt = st.number_input("Valor Solicitado (R$)", min_value=1000, max_value=100000, value=d_loan, step=1000)
+            loan_amnt = st.number_input("Valor Solicitado (US$)", min_value=1000, max_value=100000, value=d_loan, step=1000)
         with col_s4:
             loan_int_rate = st.number_input("Taxa de Juros Anual (%)", min_value=3.0, max_value=35.0, value=float(d_rate), step=0.25)
             cred_hist = st.number_input("Histórico de Crédito (anos)", min_value=1, max_value=40, value=d_cred)
@@ -396,7 +397,7 @@ def main() -> None:
         sim_c1, sim_c2 = st.columns(2)
         with sim_c1:
             sim_loan = st.slider(
-                "Reduzir Valor do Empréstimo (R$)",
+                "Reduzir Valor do Empréstimo (US$)",
                 min_value=1000,
                 max_value=int(loan_amnt),
                 value=int(loan_amnt * 0.7),
@@ -437,14 +438,15 @@ def main() -> None:
             st.dataframe(df_cv.style.highlight_max(subset=["ROC-AUC (Mean)", "KS Statistic"], color="#D1FAE5"), use_container_width=True)
 
         if metrics and "test_metrics" in metrics:
-            st.markdown("##### Desempenho do Modelo Campeão (XGBoost) no Test Set:")
+            st.markdown("##### Desempenho do Modelo Campeão (XGBoost Calibrado) no Test Set:")
             t_m = metrics["test_metrics"]
-            m1, m2, m3, m4, m5 = st.columns(5)
+            m1, m2, m3, m4, m5, m6 = st.columns(6)
             m1.metric("ROC-AUC", f"{t_m.get('roc_auc', 0):.4f}")
-            m2.metric("Estatística KS", f"{t_m.get('ks_statistic', 0):.4f}")
-            m3.metric("F1-Score", f"{t_m.get('f1_score', 0):.4f}")
-            m4.metric("Precision", f"{t_m.get('precision', 0):.4f}")
-            m5.metric("Recall", f"{t_m.get('recall', 0):.4f}")
+            m2.metric("PR-AUC", f"{t_m.get('pr_auc', 0):.4f}")
+            m3.metric("Estatística KS", f"{t_m.get('ks_statistic', 0):.4f}")
+            m4.metric("Brier Score", f"{t_m.get('brier_score', 0):.4f}")
+            m5.metric("F1-Score", f"{t_m.get('f1_score', 0):.4f}")
+            m6.metric("Recall", f"{t_m.get('recall', 0):.4f}")
 
         st.info(
             "💡 **Por que o KS Statistic (Kolmogorov-Smirnov)?**\n\n"

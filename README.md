@@ -1,221 +1,118 @@
-# 💳 Credit Risk Evaluator & Decision Engine
+# Credit Risk Evaluator & Decision Engine
 
-[![Python Version](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Streamlit](https://img.shields.io/badge/Streamlit-App%20Live-FF4B4B.svg)](https://streamlit.io/)
-[![Scikit-Learn](https://img.shields.io/badge/scikit--learn-1.4+-orange.svg)](https://scikit-learn.org/)
-[![XGBoost](https://img.shields.io/badge/XGBoost-Champion-red.svg)](https://xgboost.readthedocs.io/)
-[![SHAP](https://img.shields.io/badge/SHAP-Explainability-purple.svg)](https://shap.readthedocs.io/)
-[![Tests](https://img.shields.io/badge/tests-pytest%20passing-brightgreen.svg)](tests/)
+[![CI](https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![scikit-learn 1.6.1](https://img.shields.io/badge/scikit--learn-1.6.1-F7931E?logo=scikitlearn&logoColor=white)
+![XGBoost & SHAP](https://img.shields.io/badge/ML-XGBoost%20%7C%20SHAP%20%7C%20Streamlit-1d4ed8)
 
-> **Motor preditivo de análise de risco de crédito com explicabilidade individual via SHAP, calibração de probabilidades de inadimplência (Probability of Default - PD), classificação em ratings bancários (A-D) e simulador de políticas de crédito em tempo real.**
+Motor de decisão de risco de crédito que estima a **Probabilidade de Default (PD)** calibrada, classifica operações em faixas de rating (**A–D**) com diretriz de provisão e gera explicações locais por cliente via **SHAP** em uma interface interativa **Streamlit** com simulador *What-If*.
 
 ---
 
-## 📌 Contexto de Negócio & Motivação Econômica
+## Principais Melhorias de Engenharia e Modelagem
 
-Em instituições financeiras e fintechs, a precificação do risco de crédito é o pilar central da rentabilidade e da solvência. Uma esteira de crédito ineficiente acarreta dois tipos graves de perdas:
-1. **Falso Negativo (Risco de Inadimplência Não Detectado):** Conceder crédito a um tomador que entra em default causa perda integral ou parcial do principal, onerando a Provisão para Créditos de Liquidação Duvidosa (**PCLD**) e consumindo capital regulatório (**Basileia II / III**).
-2. **Falso Positivo (Recusa Indevida de Bom Pagador):** Negar crédito a um cliente rentável gera custo de oportunidade comercial (*churn* para concorrentes).
-
-Tradicionalmente, bancos utilizavam **Scorecards lineares baseados em Regressão Logística** com WoE (*Weight of Evidence*). Embora explicáveis, modelos puramente lineares perdem interações complexas (por exemplo: como a taxa de juros interage com o comprometimento de renda sob diferentes maturidades financeiras).
-
-Este projeto desenvolve uma solução ponta a ponta que une a **alta capacidade discriminatória de algoritmos Gradient Boosting (XGBoost/LightGBM)** com a **explicabilidade matemática axiomática dos valores de SHAP (Shapley Additive exPlanations)**, cumprindo os padrões de auditoria do **Banco Central do Brasil (BACEN)** e o direito à explicação previsto na **LGPD (Lei Geral de Proteção de Dados)**.
+- **Zero *Data Leakage*:** o split estratificado (`80% / 20%`) ocorre antes da engenharia de atributos, as features em `src/data_processing.py` são estritamente por linha (sem medianas globais), e `SimpleImputer`, `RobustScaler` e `OneHotEncoder` rodam encapsulados dentro de `sklearn.pipeline.Pipeline` em cada fold de validação cruzada e no tuning com Optuna.
+- **Probabilidades Calibradas (PD Real):** o campeão **XGBoost (Optuna Tuned)** recebe **calibração isotônica em 5 folds (`CalibratedClassifierCV`)**, evitando distorção de log-odds antes do mapeamento de ratings e provisão (Brier Score = `0,1024` no conjunto de teste).
+- **Inferência Unitária e em Lote + Explicabilidade:** `RiskEvaluator.predict()` em `src/predict.py` trata tanto requisições individuais (`dict`) quanto lotes (`DataFrame`), extraindo os vetores SHAP do estimador subjacente.
 
 ---
 
-## 🏗️ Arquitetura e Estrutura do Repositório
+## Política de Ratings e Decisão
+
+| Rating | Faixa de PD Calibrada | Perfil | Diretriz de Política |
+| :---: | :---: | :--- | :--- |
+| **A** | `PD < 10,0%` | Baixo Risco (Prime) | Aprovação automática com taxas competitivas |
+| **B** | `10,0% ≤ PD < 25,0%` | Risco Moderado (Regular) | Aprovação padrão com comprovação de renda |
+| **C** | `25,0% ≤ PD < 50,0%` | Alto Risco (Atenção) | Comitê de crédito / exigência de garantias |
+| **D** | `PD ≥ 50,0%` | Risco Crítico (Subprime) | Recusa recomendada |
+
+---
+
+## Resultados (Dataset de 15.000 Operações — Split 12.000 Treino / 3.000 Teste)
+
+### Validação Cruzada Estratificada (5-Fold, sem vazamento)
+
+| Modelo | ROC-AUC (Média ± DP) | PR-AUC | KS | Brier Score | F1-Score | Precision | Recall |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **XGBoost (Optuna Tuned)** | 0,9082 ± 0,0068 | **0,8194** | 0,6661 | 0,0955 | **0,7290** | 0,8135 | **0,6615** |
+| **Logistic Regression (Baseline)** | **0,9095 ± 0,0066** | 0,8146 | **0,6721** | **0,0953** | 0,7237 | 0,8080 | 0,6563 |
+| **XGBoost (Default)** | 0,9028 ± 0,0067 | 0,8096 | 0,6603 | 0,0976 | 0,7229 | 0,8037 | 0,6579 |
+| **Random Forest** | 0,9014 ± 0,0074 | 0,8092 | 0,6557 | 0,0977 | 0,7271 | **0,8160** | 0,6567 |
+| **LightGBM** | 0,9005 ± 0,0068 | 0,8067 | 0,6570 | 0,0984 | 0,7239 | 0,8064 | 0,6576 |
+
+### Avaliação no Conjunto de Teste Cego (`n = 3.000`)
+
+- **XGBoost Tuned + Calibração Isotônica (limiar 0,50):** `ROC-AUC = 0,8872` | `PR-AUC = 0,7992` | `KS = 0,6334` | `Brier = 0,1024` | `F1 = 0,7152` | `Acurácia = 86,83%`
+- **XGBoost Tuned + Calibração Isotônica (limiar ótimo F1 = 0,36 aprendido via OOF no treino):** `F1 = 0,7230` | `Recall = 70,89%` | `Precision = 73,76%`
+- **Logistic Regression (Baseline):** `ROC-AUC = 0,8903` | `PR-AUC = 0,8003` | `KS = 0,6435` | `Brier = 0,1013` | `F1 = 0,7155`
+
+> **Nota de modelagem:** a Regressão Logística é um baseline linear forte neste conjunto em métricas globais de ordenação (`ROC-AUC`/`KS`), enquanto o XGBoost calibrado entrega maior **PR-AUC (`0,8194` em CV)** e **F1-Score (`0,7290` em CV)** na detecção da classe minoritária inadimplente (`25,77%` da base).
+
+---
+
+## Evidências Visuais
+
+![Análise exploratória e distribuição de risco](reports/figures/01_eda_distribuicao_risco.png)
+
+![Curvas ROC, Precision-Recall e KS](reports/figures/02_model_roc_pr_ks.png)
+
+![Curva de calibração isotônica e matriz de confusão](reports/figures/03_model_calibracao_confusao.png)
+
+![Importância global SHAP](reports/figures/04_shap_explicabilidade.png)
+
+---
+
+## Estrutura do Repositório
 
 ```text
-credit-risk-evaluator/
-│
-├── data/
-│   ├── raw/                 # Dataset bruto (ignorado pelo git)
-│   └── processed/           # Splits tratados train/test (ignorado pelo git)
-│
-├── notebooks/
-│   ├── 01_eda.ipynb         # Análise exploratória, desbalanceamento, correlações
-│   ├── 02_model_training.ipynb  # Treinamento, StratifiedKFold e Optuna tuning
-│   └── 03_evaluation.ipynb  # ROC, KS Statistic, Confusion Matrix e SHAP Global/Local
-│
-├── src/
-│   ├── __init__.py
-│   ├── data_processing.py   # Pipeline modular de features e ColumnTransformer
-│   ├── train.py             # Script de treinamento, cross-validation e persistência
-│   └── predict.py           # Classe RiskEvaluator, inferência e SHAP explainers
-│
+tiago-kv-Credit-Risk-Evaluator-Decision-Engine/
+├── .github/workflows/ci.yml      # CI em Python 3.11 rodando pytest
 ├── app/
-│   └── app.py               # Web App interativo Streamlit com gráficos Plotly
-│
+│   └── app.py                    # Dashboard Streamlit (Gauge, SHAP e simulador What-If)
+├── data/
+│   ├── raw/credit_risk_dataset.csv
+│   └── processed/                # Splits train/test gerados localmente (ignorados no Git)
 ├── models/
-│   ├── best_model.joblib    # Modelo campeão serializado (XGBoost tunado)
-│   ├── preprocessor.joblib  # Pipeline de transformação (imputação + scaling + OHE)
-│   ├── feature_names.json   # Metadados das variáveis processadas
-│   └── metrics.json         # Métricas de validação cruzada e teste
-│
+│   ├── best_model.joblib         # XGBoost Tuned + CalibratedClassifierCV (isotônica)
+│   ├── logistic_baseline.joblib
+│   ├── preprocessor.joblib
+│   ├── feature_names.json
+│   └── metrics.json
+├── notebooks/
+│   ├── 01_eda.ipynb              # EDA executada com gráficos salvos
+│   ├── 02_model_training.ipynb   # Consolidação do benchmark sem data leakage
+│   └── 03_evaluation.ipynb       # ROC, PR, KS, calibração, matriz de confusão e SHAP
+├── reports/figures/              # Figuras geradas pelos notebooks
+├── src/
+│   ├── data_processing.py        # Split pré-transformação e engenharia por linha
+│   ├── train.py                  # Pipeline CV, Optuna, calibração isotônica e métricas
+│   └── predict.py                # RiskEvaluator (unitário + batch) e TreeSHAP
 ├── tests/
-│   └── test_pipeline.py     # Testes unitários automatizados com pytest
-│
-├── requirements.txt         # Dependências do projeto
-├── .gitignore               # Configurações de exclusão de artefatos pesados
-└── README.md                # Documentação técnica completa
+│   └── test_pipeline.py          # Testes unitários e de integração com base sintética
+├── .gitignore
+├── LICENSE
+├── pytest.ini
+└── requirements.txt
 ```
 
 ---
 
-## 🔬 Metodologia e Engenharia de Features
+## Execução Local
 
-### 1. Tratamento de Dados & Pré-processamento
-- **Imputação Robusta:** Variáveis numéricas como `loan_int_rate` (~6% nulos) e `person_emp_length` (~4% nulos) receberam imputação pela mediana para evitar viés introduzido por médias sensíveis a outliers.
-- **Escalonamento:** Aplicação de `RobustScaler` nas variáveis financeiras (`person_income`, `loan_amnt`), preservando as distâncias relativas sem distorção por rendas milionárias de cauda longa.
-- **Codificação Categórica:** `OneHotEncoder(drop='first', handle_unknown='ignore')` para tratar `person_home_ownership`, `loan_intent` e `cb_person_default_on_file`.
-
-### 2. Features Derivadas (Domínio Financeiro / Econômico)
-- **`loan_percent_income`:** Relação Empréstimo / Renda Anual (medida primária de alavancagem financeira).
-- **`cred_hist_to_age_ratio`:** Razão entre anos de histórico no bureau e idade adulta ativa (`age - 18`), capturando maturidade financeira do proponente.
-- **`debt_burden_index`:** Índice de carga financeira que multiplica o comprometimento de renda pela taxa de juros anualizada, capturando o peso do serviço da dívida.
-
-### 3. Tratamento de Desbalanceamento
-A base apresenta ~25.8% de proponentes inadimplentes (desbalanceamento típico de concessão de crédito). Foi utilizado o parâmetro `scale_pos_weight` calculado dinamicamente ($\frac{N_{neg}}{N_{pos}}$) nos modelos de Gradient Boosting e `class_weight='balanced'` na Regressão Logística e Random Forest.
-
----
-
-## 📊 Resultados e Benchmark de Modelos
-
-Os modelos foram avaliados via **Stratified 5-Fold Cross-Validation** e submetidos a um teste cego final com **3.000 amostras out-of-sample**:
-
-### Validação Cruzada Estratificada (5 Folds)
-
-| Modelo | ROC-AUC Médio | Desvio Padrão | KS Statistic | F1-Score | Recall | Precision |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **XGBoost (Tuned)** 🏆 | **0.9071** | **±0.0058** | **0.6652** | **0.7310** | **0.7850** | **0.6840** |
-| **Logistic Regression (Scorecard)** | 0.9095 | ±0.0065 | 0.6723 | 0.7255 | 0.8108 | 0.6567 |
-| **Random Forest** | 0.9022 | ±0.0078 | 0.6570 | 0.7355 | 0.7375 | 0.7339 |
-| **LightGBM** | 0.8995 | ±0.0062 | 0.6531 | 0.7197 | 0.7724 | 0.6741 |
-
-### Desempenho no Holdout Test Set (3.000 Casos)
-
-- **ROC-AUC:** `0.8890` (Excelente discriminação global)
-- **KS Statistic (Kolmogorov-Smirnov):** `0.6377` (Métrica padrão Basileia; benchmark regulatório > 0.40)
-- **Acurácia Global:** `83.83%`
-- **F1-Score:** `0.7104`
-- **Recall da Classe Default:** `76.97%` (captura quase 8 em cada 10 inadimplentes reais)
-- **Precision:** `65.96%`
-
----
-
-## 🧠 Explicação Técnica das Escolhas de Engenharia e ML
-
-### 1. Por que XGBoost e não apenas Random Forest ou Regressão Logística?
-1. **Modelagem de Não-Linearidades e Interações Complexas:** Árvores com gradiente capturam superfícies de decisão altamente não-lineares (como o aumento exponencial do risco quando o comprometimento de renda ultrapassa 40% combinado com juros altos).
-2. **Otimização Direta da Função de Perda:** Ao contrário do Random Forest (que combina árvores independentes por média), o XGBoost minimiza uma função de perda regularizada ($L_1$ e $L_2$), reduzindo ativamente o viés residual em cada iteração e mitigando overfitting.
-3. **Maturidade e Eficiência em Produção:** O XGBoost permite inferência em milissegundos via `xgboost.Booster` e integração nativa com o algoritmo *TreeSHAP*, executando em tempo polinomial $O(TLD^2)$.
-
-### 2. Por que SHAP (SHapley Additive exPlanations)?
-Métodos tradicionais como *Feature Importance por Gini* ou *Permutation Importance* sofrem de severas limitações:
-- O índice de Gini superestima a relevância de variáveis contínuas com alta cardinalidade.
-- A importância por permutação quebra a estrutura de correlação entre variáveis econômicas interligadas.
-- **Vantagem Axiomática do SHAP:** Baseado na Teoria dos Jogos Cooperativos de Lloyd Shapley (Prêmio Nobel de Economia), o SHAP é o **único método** que garante consistência e aditividade local. A soma dos valores SHAP de cada feature somada ao valor base resulta exatamente no log-odds da predição individual:
-
-$$\ln\left(\frac{P(\text{Default})}{1 - P(\text{Default})}\right) = \phi_0 + \sum_{j=1}^{M} \phi_j$$
-
-Isso permite explicar ao cliente ou ao regulador exatamente o motivo de cada recusa (ex: "+0.22 devido ao comprometimento de renda acima de 45%").
-
-### 3. Por que a Estatística KS (Kolmogorov-Smirnov)?
-Em risco de crédito bancário, a ROC-AUC avalia o ranqueamento geral, mas o **KS Statistic** avalia a **distância máxima entre a função de distribuição acumulada (CDF) dos adimplentes versus inadimplentes**:
-
-$$KS = \max_s |F_{\text{inadimplente}}(s) - F_{\text{adimplente}}(s)|$$
-
-Um KS de **0.6377** comprova que o modelo separa com extrema eficácia a massa de tomadores saudáveis dos tomadores propensos ao default.
-
----
-
-## 🎯 Política de Decisão e Classificação de Ratings (A, B, C, D)
-
-O modelo traduz probabilidades contínuas em réguas de crédito acionáveis para as mesas operacionais:
-
-| Rating | Faixa de Probabilidade ($P$) | Classificação de Risco | Recomendação de Política | Provisão PCLD Estimada |
-| :---: | :---: | :---: | :---: | :---: |
-| **A** | $0.0\% \le P < 10.0\%$ | Baixo Risco (Prime) | **Aprovação Automática**, concessão de taxas promocionais | ~1.5% |
-| **B** | $10.0\% \le P < 25.0\%$ | Risco Moderado (Regular) | **Aprovação Padrão**, comprovação regular de renda | ~5.0% |
-| **C** | $25.0\% \le P < 50.0\%$ | Alto Risco (Atenção) | **Encaminhar para Comitê**, exigir avalista ou colateral real | ~20.0% |
-| **D** | $P \ge 50.0\%$ | Risco Crítico (Subprime) | **Recusa Recomendada**, alta probabilidade de perda de principal | > 50.0% |
-
----
-
-## 💻 Como Reproduzir Este Projeto
-
-### 1. Clonar o Repositório
-```bash
-git clone https://github.com/seu-usuario/credit-risk-evaluator.git
-cd credit-risk-evaluator
-```
-
-### 2. Criar e Ativar Ambiente Virtual
-```bash
-# Linux / macOS
-python3 -m venv venv
-source venv/bin/activate
-
-# Windows
-python -m venv venv
-venv\Scripts\activate
-```
-
-### 3. Instalar Dependências
-```bash
+```powershell
+git clone https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine.git
+cd tiago-kv-Credit-Risk-Evaluator-Decision-Engine
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-```
 
-### 4. Executar os Testes Unitários
-```bash
-pytest tests/ -v
-```
+# Rodar testes automatizados (base sintética, zero dependência externa)
+python -m pytest -v
 
-### 5. Retreinar o Pipeline Completo (Opcional)
-```bash
-python3 src/train.py
-```
+# Re-treinar o pipeline completo (Optuna + calibração isotônica)
+python -m src.train
 
-### 6. Executar o Web App Interativo (Streamlit)
-```bash
+# Abrir o simulador Streamlit
 streamlit run app/app.py
 ```
-O app abrirá no navegador em `http://localhost:8501`.
-
----
-
-## 🎥 Demonstração do App Interativo
-
-O aplicativo Streamlit foi desenhado seguindo premissas de design financeiro de nível bancário:
-- **Painel de Controle Lateral:** Seleção rápida de perfis pré-definidos (Prime, Moderado, Subprime) ou ajuste manual de parâmetros econômicos.
-- **Gauge Chart Interativo (Plotly):** Mostrador de velocímetro com faixas de risco (Verde, Azul, Amarelo, Vermelho).
-- **Cartões de KPI:** Probabilidade de default, Rating (A-D), Parecer de Política e Comprometimento de Renda.
-- **Gráfico SHAP Waterfall:** Decomposição visual dos fatores que elevaram o risco (vermelho) ou atenuaram o risco (verde).
-- **Simulador What-If:** Permite simular contrapropostas comerciais (ex: "Se reduzirmos o empréstimo em 30%, o cliente se torna aprovável?").
-
-> **Como gravar o GIF para o GitHub:**
-> 1. Inicie o app com `streamlit run app/app.py`.
-> 2. Use o software [ScreenToGif](https://www.screentogif.com/) (Windows) ou [Kap](https://getkap.co/) (macOS/Linux).
-> 3. Selecione a janela do navegador, clique em "Avaliar Risco", teste a troca de perfis e o simulador What-If.
-> 4. Salve como `demo.gif` na pasta `assets/` e adicione ao topo do README: `![Demo App](assets/demo.gif)`.
-
----
-
-## 🚀 Próximos Passos & Melhorias Futuras
-
-1. **Modelagem de Perda Dado o Default (LGD) e Exposição no Default (EAD):** Integrar modelos para estimar a Perda Esperada completa:
-   $$\text{Expected Loss (EL)} = \text{PD} \times \text{LGD} \times \text{EAD}$$
-2. **Monitoramento de Data Drift com Evidently AI / Great Expectations:** Monitorar desvio de covariáveis na produção para acionar retreino automático da esteira.
-3. **Containerização Docker & CI/CD com GitHub Actions:** Criar imagem Docker padronizada e pipeline automatizado com execução de testes no pull request.
-4. **Deploy na Nuvem (Azure App Service / AWS ECS):** Disponibilizar a API FastAPI e o frontend Streamlit para consumo de sistemas legados.
-
----
-
-## 👨‍💻 Autor
-
-**Cientista de Dados & Economista**  
-- Formação: Economia (FESP) | MBA em Data Science & Analytics (USP)  
-- Especialidades: Machine Learning, Credit Risk Scoring, Análise de Dados, Azure, Microsoft Fabric e Power BI.  
-- LinkedIn: [linkedin.com/in/seu-perfil](https://www.linkedin.com)  
-- GitHub: [github.com/seu-usuario](https://github.com)
