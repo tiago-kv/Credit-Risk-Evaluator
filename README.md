@@ -1,6 +1,6 @@
 # Credit Risk Evaluator & Decision Engine
 
-[![CI](https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine/actions/workflows/ci.yml/badge.svg)](https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine/actions/workflows/ci.yml)
+[![CI](https://github.com/tiago-kv/Credit-Risk-Evaluator/actions/workflows/ci.yml/badge.svg)](https://github.com/tiago-kv/Credit-Risk-Evaluator/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.11](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
 ![scikit-learn 1.6.1](https://img.shields.io/badge/scikit--learn-1.6.1-F7931E?logo=scikitlearn&logoColor=white)
@@ -73,7 +73,7 @@ Motor de decisão de risco de crédito que estima a **Probabilidade de Default (
 ## Estrutura do Repositório
 
 ```text
-tiago-kv-Credit-Risk-Evaluator-Decision-Engine/
+Credit-Risk-Evaluator/
 ├── .github/workflows/ci.yml      # CI em Python 3.11 rodando pytest
 ├── app/
 │   └── app.py                    # Dashboard Streamlit (Gauge, SHAP e simulador What-If)
@@ -108,8 +108,8 @@ tiago-kv-Credit-Risk-Evaluator-Decision-Engine/
 ## Execução Local
 
 ```powershell
-git clone https://github.com/tiago-kv/tiago-kv-Credit-Risk-Evaluator-Decision-Engine.git
-cd tiago-kv-Credit-Risk-Evaluator-Decision-Engine
+git clone https://github.com/tiago-kv/Credit-Risk-Evaluator.git
+cd Credit-Risk-Evaluator
 py -3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
